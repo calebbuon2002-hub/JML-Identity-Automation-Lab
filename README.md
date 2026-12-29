@@ -6,6 +6,10 @@ An HR-driven identity lifecycle workflow built on a home lab. A simulated HRIS d
 
 > **Results at a glance (lab timings, 2-minute polling):** leaver access contained in **under 1 minute** (worst case 0.9 min, target 15) and fully deprovisioned in **at most 2.6 minutes** (target 240). Hires with Entra and Okta steps finished in **1.0 to 3.8 minutes**. **0 SLA breaches** across 17 completed events, plus deliberate failure tests (bad data, protected account, mass termination).
 
+## How this was built
+
+I built this lab myself on a home Proxmox setup, and I used Claude (an AI assistant from Anthropic) to help write and debug the PowerShell scripts and this documentation. I ran everything end to end in my own environment, took the screenshots below from real runs, and fixed the problems described in "Problems I solved". I'm happy to walk through how each part works.
+
 ## Architecture
 
 ```mermaid
@@ -112,36 +116,40 @@ Access is defined by role in `config/roles.json`, so adding a department means e
 
 ## Design decisions
 
-- **State machine, not a script.** Each event is a saved job made of steps with dependencies. A step that isn't ready yet (for example, waiting for Entra Connect to sync) simply retries on the next run. Steps are safe to repeat, so a crash or reboot loses nothing and nothing is duplicated.
-- **Leaver steps are independent.** If Okta is down, AD disable, cloud block and token revocation still happen, and the job stays open until everything finishes. Hires give up after repeated failures and alert; leavers never do.
-- **Two-phase SLA.** Containment (cut access) is measured separately from completion (clean up), because the first matters most for risk. Breaches raise an alert and are recorded on the job.
-- **Leavers are disabled, not deleted.** The `Disabled` OU sits inside the Entra Connect sync scope. Moving a user out of scope would delete the cloud account instead of disabling it.
-- **Group-based licensing.** Licenses follow `SG-Lic-*` group membership, so removing the group removes the license. Direct licenses are stripped on exit.
-- **Secrets.** Graph uses certificate authentication with no client secret. The Okta token is stored encrypted (DPAPI) on the server, and each one-time password is shown once and then deleted.
+- **Every HR event becomes a saved "job" made of small steps.** For a new hire the steps are: create the account, add groups, wait for it to appear in the cloud, license it, create the Okta user, send a welcome message. If a step isn't ready yet (for example, the account hasn't reached the cloud), the engine simply tries again two minutes later. Each step is safe to repeat, so a crash or reboot never loses progress or creates a duplicate user.
+- **A leaver's steps don't wait on each other more than they have to.** If Okta is down, the engine still disables the Active Directory account, blocks the cloud sign-in and cancels active sessions, then keeps retrying Okta until it works. A hire gives up after repeated failures and sends an alert. A leaver never gives up, because leaving access in place is the riskier mistake.
+- **Two deadlines for leavers.** "Contain" means cutting off access (disable the account, reset the password, block sign-in). The target is 15 minutes. "Complete" means the cleanup (remove groups and licenses, retire the laptop, move the account, double-check everything). The target is 4 hours. Stopping access quickly matters most, so it's measured on its own.
+- **Leavers are disabled, not deleted.** Their accounts go into a `Disabled` folder (called an OU in Active Directory) that is still part of what syncs to the cloud. If an account moved outside the synced area, the cloud copy would be deleted instead of disabled, and the history would be lost.
+- **Licenses follow groups.** I never assign a Microsoft 365 license to a person directly. Everyone in the license group gets one, so removing someone from the group takes the license away automatically.
+- **Access is defined by job role in one file.** `config/roles.json` says which groups each department and job title gets. Adding a new department means editing one file, not the code.
+- **No passwords sitting in plain sight.** Each new hire gets a random one-time password that is shown once and then deleted. The Okta token is stored encrypted on the server. Microsoft Graph (the interface the engine uses to manage the cloud side) signs in with a certificate instead of a password.
 
 ## Safety rails
 
-- Only accounts under the lab OU are touched. Admin accounts, `adminCount=1` accounts and a protected-name list are **held** and an alert is raised.
-- More than 3 terminations in one run are **held for approval** (`-Approve`).
-- Malformed records are rejected, and unknown departments create nothing.
-- A termination **cancels** that employee's unfinished hire or change.
-- Protected devices (a lab client) are never retired automatically. Retiring an Entra-joined Windows device unjoins it, which can lock out the user.
-- Dry-run mode previews actions. An offline test suite (`tests/Test-Jml.ps1`) runs 21 checks against fake AD, Graph and Okta.
+These are checks that stop the automation from doing something harmful by mistake.
+
+- **Only the lab's own users are touched.** Administrator accounts and anything outside the lab folder are put on hold, and an alert is sent instead.
+- **Mass terminations are held for approval.** If more than three people are terminated in one run, the engine waits for a human to approve. This protects against a bad HR file wiping out many accounts.
+- **Bad data is rejected.** A malformed record is moved to a `rejected` folder, and a hire with an unknown department creates nothing.
+- **A termination cancels unfinished work.** If someone is terminated while their hire is still processing, the hire stops, so access can't be granted after they've left.
+- **Protected devices are never wiped or retired automatically.** Retiring a laptop that is joined to Entra can lock the user out completely, so my test laptop is on a protected list.
+- **Preview and test modes.** A dry run shows what would happen without changing anything. An offline test (`tests/Test-Jml.ps1`) runs 21 checks against fake versions of Active Directory, Microsoft Graph and Okta.
 
 ## Problems I solved
 
-- **Windows PowerShell 5.1 parser error.** A hashtable value written as `if (...) { }` with no `else` ran fine in PowerShell 7 but failed on 5.1 with "hash literal was incomplete". Fixed by adding explicit `else` branches.
-- **Microsoft Graph module crash.** The latest module version failed on 5.1 with a `RefreshCacheAsync ... does not have an implementation` error. Traced it to a known issue and pinned version 2.39.0.
-- **Scheduled task failing silently (exit code 1).** `$PSScriptRoot` was empty in parameter defaults under Task Scheduler, so the config path resolved to `C:\config`. Moved path resolution into the script body and made the task log its output so failures are visible.
-- **Alerts that could not send mail.** Alerts raised while reading the inbox ran before the engine signed in to Graph, so the email failed and only the saved copy remained (visible in the safety-rail screenshots). Fixed by signing in on first use; verified in the offline tests.
-- **Network troubleshooting.** The Mac used for remote desktop was on a different subnet from the domain controller, which was found by comparing IP ranges and testing the RDP port.
+- **A script that worked in one PowerShell version failed in another.** My report script ran fine in a newer PowerShell but failed on the Windows PowerShell 5.1 built into the server, with a "hash literal was incomplete" error. The cause was how the older version reads a short `if` statement inside a list of settings. Adding an explicit `else` fixed it.
+- **The Microsoft Graph module crashed on sign-in.** The newest version failed with a `RefreshCacheAsync` error. I found a matching bug report and switched to version 2.39.0, which works.
+- **The scheduled task failed with no explanation.** The task kept returning error code 1. By capturing its output to a file, I found the script couldn't find its configuration file, because a built-in path variable is empty when Task Scheduler runs a script. I moved the path lookup into the body of the script and made the task log its output so failures are visible.
+- **Alert emails could not be sent.** Alerts raised while the engine was reading new HR files failed, because it hadn't signed in to Microsoft Graph yet (you can see the error in two of the screenshots). The fix is to sign in the first time something needs it. I tested the fix offline.
+- **My Mac couldn't connect to the server.** Remote Desktop failed because the Mac and the domain controller were on different networks (different IP ranges). Joining the same network fixed it.
 
 ## Limitations and next steps
 
-- Runs on the domain controller with a Domain Admin account, which is a lab shortcut. Production would use a member server, a managed service account (gMSA) and delegated rights.
-- No approvals, access reviews or role mining. That governance layer is what platforms like SailPoint add. This project is the provisioning engine such a platform would drive.
-- Mailbox conversion to a shared mailbox, rehires and an undo for wrong terminations are not automated.
-- Possible next steps: replace the CSV drop with a webhook or a real HR connector, add Entra Lifecycle Workflows (needs Entra ID Governance), and add an access-review report.
+- **It runs on the domain controller with an all-powerful account.** That is a shortcut for a lab. A real deployment would run on a separate server with a service account that has only the permissions it needs.
+- **There are no approvals or access reviews.** The project creates and removes access, but it doesn't ask a manager to approve a request or regularly check that people still need what they have. That layer is called identity governance, and products like SailPoint provide it. This project is the engine that a tool like that would control.
+- **A few things aren't automated.** Converting a leaver's mailbox to a shared mailbox, handling rehires, and undoing a termination made by mistake are all done by hand.
+- **It doesn't set up single sign-on yet.** Okta currently holds the accounts but isn't connected to any app. Adding a sample app that users sign in to through Okta is the next step I plan to take, so that the leaver flow also removes that app access.
+- **Other ideas:** replace the CSV file drop with a real HR connection, and add an access-review report.
 
 ## Skills demonstrated
 
