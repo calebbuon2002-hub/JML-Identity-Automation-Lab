@@ -1,0 +1,49 @@
+{
+  "Domain": "lab.local",
+  "UpnSuffix": "yourtenant.onmicrosoft.com",
+  "RootPath": "C:\\JML",
+  "UsersOU": "OU=LabUsers,DC=lab,DC=local",
+  "GroupsOU": "OU=Groups,OU=LabUsers,DC=lab,DC=local",
+  "DisabledOU": "OU=Disabled,OU=LabUsers,DC=lab,DC=local",
+  "UsageLocation": "US",
+  "Features": {
+    "Cloud": false,
+    "Okta": false,
+    "Mail": false
+  },
+  "Graph": {
+    "TenantId": "",
+    "ClientId": "",
+    "CertThumbprint": ""
+  },
+  "Okta": {
+    "OrgUrl": "https://YOUR-ORG.okta.com",
+    "SendActivationEmail": true
+  },
+  "Mail": {
+    "Sender": "sender@yourtenant.onmicrosoft.com",
+    "Admin": "admin@yourtenant.onmicrosoft.com"
+  },
+  "Sla": {
+    "HireMinutes": 120,
+    "MoverMinutes": 240,
+    "LeaverContainMinutes": 15,
+    "LeaverCompleteMinutes": 240
+  },
+  "Leaver": {
+    "DeviceAction": "Retire",
+    "ProtectedDevices": [
+      "TestClient01"
+    ]
+  },
+  "Safety": {
+    "MaxLeaversPerRun": 3,
+    "MaxAttempts": 30,
+    "ProtectedAccounts": [
+      "Administrator",
+      "krbtgt",
+      "svc-jml",
+      "breakglass"
+    ]
+  }
+}

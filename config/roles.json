@@ -1,0 +1,14 @@
+{
+  "Baseline": { "AdGroups": [ "SG-All-Staff", "SG-Lic-M365BP" ], "OktaGroups": [ "Okta-All-Staff" ] },
+  "Departments": {
+    "IT":        { "AdGroups": [ "SG-Dept-IT" ],        "OktaGroups": [ "Okta-IT" ] },
+    "HR":        { "AdGroups": [ "SG-Dept-HR" ],        "OktaGroups": [ "Okta-HR" ] },
+    "Finance":   { "AdGroups": [ "SG-Dept-Finance" ],   "OktaGroups": [ "Okta-Finance" ] },
+    "Sales":     { "AdGroups": [ "SG-Dept-Sales" ],     "OktaGroups": [ "Okta-Sales" ] },
+    "Marketing": { "AdGroups": [ "SG-Dept-Marketing" ], "OktaGroups": [ "Okta-Marketing" ] }
+  },
+  "Titles": {
+    "IT Manager":            { "AdGroups": [ "SG-Role-Managers" ], "OktaGroups": [] },
+    "Systems Administrator": { "AdGroups": [ "SG-Role-ITAdmins" ], "OktaGroups": [] }
+  }
+}
