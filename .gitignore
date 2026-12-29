@@ -1,0 +1,9 @@
+# Runtime data: job state, logs, encrypted secrets, outbox
+data/
+task-out.txt
+# Your real config (copy config/jml.config.example.json to config/jml.config.json)
+config/jml.config.json
+sla-report*.csv
+*.cer
+*.pfx
+*.bin
