@@ -41,78 +41,146 @@ Access is defined by role in `config/roles.json`, so adding a department means e
 
 ### Baseline
 ![OU structure with Groups and Disabled](docs/screenshots/01-ou-structure.png)
+
 *The lab OU with `Groups` and `Disabled` sub-OUs, kept inside the Entra Connect sync scope.*
 
 ![Security groups created by setup](docs/screenshots/01b-ad-groups.png)
+
 *Department, role and license groups.*
 
 ![Synced users in Entra](docs/screenshots/02-entra-synced-users.png)
+
 *AD users appear in Entra with on-premises sync enabled.*
 
 ![Same users visible in Intune](docs/screenshots/02b-intune-users.png)
 
+*The same synced users are visible in Intune, ready for device management.*
+
 ### Joiner
 ![HR hire record](docs/screenshots/03-hris-event.png)
+
 *A hire record from the simulated HRIS, and the processed copy.*
 
 ![Dry run of the planned steps](docs/screenshots/04-dry-run.png)
+
 *A dry run previews the engine's work without changing anything. It reports the new event it would queue, lists the remaining steps for a hire already in progress, and the inbox file is untouched with no AD account created.*
 
 ![Audit trail for a hire](docs/screenshots/05-joiner-audit-trail.png)
+
 *Every step is timestamped: AD, groups, Entra, license, Okta and welcome message.*
 
 ![AD user and groups](docs/screenshots/06-ad-user-groups.png)
+
 *Role groups assigned in AD.*
 
 ![License inherited from the group in Entra](docs/screenshots/07-entra-license.png)
+
 *Microsoft 365 Business Premium arrives by group membership (Inherited: SG-Lic-M365BP).*
 
 ![User in Okta](docs/screenshots/08-okta-user.png)
+
 *The account exists in Okta. "Pending user action" means it is activated and waiting for the user to set a password.*
 
 ![Welcome message](docs/screenshots/09-welcome-email.png)
+
 *The welcome notification goes to the new hire and their manager. It contains the sign-in name and role but never a password.*
 
 ### Mover
 ![Groups before and after a department change](docs/screenshots/10-mover-before-after.png)
+
 *IT group swapped for Sales; baseline groups kept.*
 
 ![Entra groups before](docs/screenshots/10a-entra-groups-before.png)
+
+*Before the move: the user's groups in Entra include the IT department group.*
+
 ![Entra groups after](docs/screenshots/10b-entra-groups-after.png)
+
 *The change flows through Entra Connect to the cloud.*
 
 ### Leaver
 ![Leaver audit trail showing contain, then complete](docs/screenshots/11-leaver-audit-trail.png)
+
 *Access is cut in the first seconds; cleanup and verification follow.*
 
 ![AD after termination](docs/screenshots/12-ad-after.png)
+
+*The leaver's account in Active Directory after termination: moved to the `Disabled` folder, with only the default Domain Users group left.*
+
 ![All leavers in the Disabled OU](docs/screenshots/12b-ad-disabled-ou.png)
 
+*Every terminated user ends up in the `Disabled` folder, each with a note recording which event terminated them and when.*
+
 ![Entra before](docs/screenshots/13a-entra-before.png)
+
+*Before termination: the account is enabled, with a license and four groups.*
+
 ![Entra after](docs/screenshots/13-entra-after.png)
+
 *Enabled with a license and groups before; disabled with none after.*
 
 ![Okta after termination](docs/screenshots/14-okta-after.png)
 
+*The same person shows as Deactivated in Okta.*
+
 ### SLA report
 ![SLA report](docs/screenshots/15-sla-report.png)
 
+*The SLA report from `Get-JmlStatus.ps1`: minutes to contain and to complete each event, and whether any deadline was missed. None were.*
+
 ### Safety rails
 ![Unknown department: status](docs/screenshots/16a-unknown-dept-status.png)
+
+*A hire with a department that isn't in `roles.json` is marked Failed, with a clear reason.*
+
 ![Unknown department: log, and no AD user created](docs/screenshots/16b-unknown-dept-log.png)
+
+*The log shows the error on each retry, then an alert when the engine gives up. No Active Directory account was created.*
+
 ![Malformed record rejected](docs/screenshots/16c-malformed-record.png)
+
+*A record with an invalid employee ID is rejected when it is read and moved to the `rejected` folder.*
+
 ![Protected account held](docs/screenshots/17a-protected-account.png)
+
+*An account outside the lab folder is held instead of disabled, and an alert is written.*
+
 ![Mass termination held](docs/screenshots/17b-mass-termination-held.png)
+
+*Four terminations in one run are all held until a person approves them.*
+
 ![Mass-termination alert](docs/screenshots/17c-mass-termination-alert.png)
+
+*The alert saved to the outbox says which events are held and what to do next.*
 
 ### Automation
 ![Task trigger](docs/screenshots/18a-task-triggers.png)
+
+*The scheduled task repeats every 2 minutes.*
+
 ![Task account](docs/screenshots/18b-task-account.png)
+
+*It runs as a dedicated service account, whether or not anyone is signed in.*
+
 ![Task action](docs/screenshots/18c-task-action.png)
+
+*It launches the engine with explicit file paths.*
+
 ![A hire dropped, with no manual run](docs/screenshots/18d-hands-off-hire-drop.png)
+
+*A hire is dropped into the inbox with no manual run of the engine.*
+
 ![Hire processed automatically](docs/screenshots/18e-hands-off-hire-done.png)
+
+*A few minutes later the hire shows Done, and the task's last result is 0 (success).*
+
 ![Resulting Entra user](docs/screenshots/18f-hands-off-entra.png)
+
+*The new user in Entra: enabled, licensed and in the right groups.*
+
 ![Resulting Okta user](docs/screenshots/18g-hands-off-okta.png)
+
+*The same user in Okta, waiting for their first sign-in.*
 
 ## Design decisions
 
